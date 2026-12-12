@@ -1,4 +1,5 @@
-const CACHE_NAME = 'task-list-cache-v3';
+const CACHE_NAME = 'task-list-cache-v5';
+const FONT_ORIGINS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 const ASSETS = [
   './',
   './index.html',
@@ -32,13 +33,15 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+  const isSameOrigin = url.origin === self.location.origin;
+  const isFontOrigin = FONT_ORIGINS.includes(url.origin);
+  if (!isSameOrigin && !isFontOrigin) return;
 
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+    caches.match(event.request, { ignoreSearch: isSameOrigin }).then((cached) => {
       const networkFetch = fetch(event.request)
         .then((response) => {
-          if (response && response.ok) {
+          if (response && (response.ok || response.type === 'opaque')) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => {
               cache.put(event.request, copy);

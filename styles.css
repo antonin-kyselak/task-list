@@ -14,9 +14,11 @@
   --danger: #dc2626;
   --danger-bg: #fee2e2;
   --shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
-  --radius: 16px;
+  --radius: 5px;
   --task-font-size: clamp(1.35rem, 4.6vw, 1.9rem);
   --task-min-height: 74px;
+  --task-done-font-size: clamp(0.95rem, 3vw, 1.15rem);
+  --task-done-min-height: 44px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -60,16 +62,22 @@ html[data-theme="dark"] {
 html[data-font-size="normal"] {
   --task-font-size: clamp(1.1rem, 3.6vw, 1.35rem);
   --task-min-height: 62px;
+  --task-done-font-size: clamp(0.85rem, 2.6vw, 0.98rem);
+  --task-done-min-height: 38px;
 }
 
 html[data-font-size="large"] {
   --task-font-size: clamp(1.35rem, 4.6vw, 1.9rem);
   --task-min-height: 74px;
+  --task-done-font-size: clamp(0.95rem, 3vw, 1.15rem);
+  --task-done-min-height: 44px;
 }
 
 html[data-font-size="xl"] {
   --task-font-size: clamp(1.75rem, 6vw, 2.55rem);
   --task-min-height: 88px;
+  --task-done-font-size: clamp(1.1rem, 3.6vw, 1.4rem);
+  --task-done-min-height: 50px;
 }
 
 *,
@@ -85,9 +93,14 @@ body {
   min-height: 100%;
   background-color: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input {
+  font-family: inherit;
 }
 
 .sr-only {
@@ -142,7 +155,7 @@ body {
   height: 36px;
   padding: 0 11px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
@@ -186,12 +199,23 @@ body {
   line-height: 1;
 }
 
-@media (max-width: 360px) {
-  .icon-btn {
-    padding: 0 8px;
-    font-size: 0.82rem;
+@media (max-width: 420px) {
+  .top-bar {
+    gap: 4px;
   }
 
+  .top-bar-group {
+    gap: 2px;
+  }
+
+  .icon-btn {
+    gap: 5px;
+    padding: 0 7px;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 340px) {
   #wakelock-btn .icon-btn-label {
     display: none;
   }
@@ -324,6 +348,13 @@ body {
   display: flex;
   align-items: center;
   gap: 16px;
+  transition: min-height 0.15s ease, padding 0.15s ease, gap 0.15s ease;
+}
+
+.task-item.is-done .task-toggle {
+  min-height: var(--task-done-min-height);
+  padding: 8px 14px;
+  gap: 12px;
 }
 
 .task-toggle:focus-visible,
@@ -340,11 +371,11 @@ body {
   flex-shrink: 0;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: 4px;
   border: 3px solid var(--text-muted);
   display: grid;
   place-items: center;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, width 0.15s ease, height 0.15s ease;
 }
 
 .task-item.is-next .task-check {
@@ -361,15 +392,21 @@ body {
   fill: none;
   opacity: 0;
   transform: scale(0.7);
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition: opacity 0.15s ease, transform 0.15s ease, width 0.15s ease, height 0.15s ease;
 }
 
 .task-item.is-done .task-check {
+  width: 22px;
+  height: 22px;
+  border-width: 2px;
+  border-radius: 3px;
   background-color: var(--accent);
   border-color: var(--accent);
 }
 
 .task-item.is-done .task-check svg {
+  width: 14px;
+  height: 14px;
   opacity: 1;
   transform: scale(1);
 }
@@ -377,13 +414,18 @@ body {
 .task-text {
   font-size: var(--task-font-size);
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.24;
+  letter-spacing: -0.02em;
   overflow-wrap: break-word;
+  transition: font-size 0.15s ease, color 0.15s ease;
 }
 
 .task-item.is-done .task-text {
+  font-size: var(--task-done-font-size);
+  font-weight: 500;
+  letter-spacing: -0.01em;
   text-decoration: line-through;
-  text-decoration-thickness: 3px;
+  text-decoration-thickness: 2px;
   color: var(--text-muted);
 }
 
@@ -401,7 +443,7 @@ body {
   min-height: 48px;
   padding: 8px 12px;
   border: 2px solid var(--accent);
-  border-radius: 10px;
+  border-radius: 4px;
   background-color: var(--bg);
   color: var(--text);
   font-family: inherit;
@@ -416,7 +458,7 @@ body {
   align-items: center;
   gap: 2px;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: 5px;
   background-color: var(--surface-hover);
   box-shadow: var(--shadow);
   flex-shrink: 0;
@@ -455,7 +497,7 @@ body {
   width: 36px;
   height: 36px;
   border: none;
-  border-radius: 10px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text-muted);
   font-size: 1.1rem;
@@ -534,7 +576,7 @@ body {
 .clear-done-btn {
   padding: 10px 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 5px;
   background-color: var(--surface);
   color: var(--text);
   font-size: 1rem;
@@ -557,7 +599,7 @@ body {
 .modal {
   padding: 0;
   border: none;
-  border-radius: 20px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text);
   max-width: min(420px, calc(100vw - 32px));
@@ -572,7 +614,7 @@ body {
 .modal-card {
   background-color: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: 6px;
   padding: 24px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
   display: flex;
@@ -598,7 +640,7 @@ body {
   place-items: center;
   padding: 12px;
   background-color: #ffffff;
-  border-radius: 14px;
+  border-radius: 6px;
   border: 1px solid var(--border);
 }
 
@@ -616,7 +658,7 @@ body {
 .qr-fallback {
   margin: 0;
   padding: 14px;
-  border-radius: 12px;
+  border-radius: 5px;
   background-color: var(--surface-hover);
   color: var(--text-muted);
   font-size: 0.95rem;
@@ -641,7 +683,7 @@ body {
   min-height: 48px;
   padding: 12px 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 5px;
   background-color: var(--surface-hover);
   color: var(--text);
   font: inherit;
