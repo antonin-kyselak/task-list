@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1120">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Úkoly">
+  <title>Akční task list</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="app" aria-label="Seznam úkolů">
+    <header class="top-bar" aria-label="Nástroje a nastavení">
+      <div class="top-bar-group">
+        <button
+          type="button"
+          id="share-btn"
+          class="icon-btn"
+          aria-label="Poslat seznam na mobil přes QR kód nebo odkaz"
+          title="Poslat na mobil (QR / odkaz)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"/>
+            <rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/>
+            <path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM18 18h3v3h-3z"/>
+          </svg>
+          <span class="icon-btn-label">Na mobil</span>
+        </button>
+
+        <button
+          type="button"
+          id="wakelock-btn"
+          class="icon-btn"
+          aria-pressed="false"
+          aria-label="Nezhasínat displej během práce"
+          title="Nezhasínat displej"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <span class="icon-btn-label">Nezhasínat</span>
+        </button>
+      </div>
+
+      <div class="top-bar-group">
+        <button
+          type="button"
+          id="font-btn"
+          class="icon-btn"
+          aria-label="Změnit velikost písma"
+          title="Velikost písma"
+        >
+          <span class="font-btn-glyph" aria-hidden="true">A</span>
+          <span id="font-btn-label" class="icon-btn-label">Velké</span>
+        </button>
+
+        <button
+          type="button"
+          id="theme-btn"
+          class="icon-btn"
+          aria-label="Přepnout světlý nebo tmavý režim"
+          title="Světlý / tmavý režim"
+        >
+          <svg id="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 3v2M12 19v2M5.64 5.64l1.41 1.41M16.95 16.95l1.41 1.41M3 12h2M19 12h2M5.64 18.36l1.41-1.41M16.95 7.05l1.41-1.41"/>
+          </svg>
+          <svg id="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" hidden>
+            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <form id="task-form" class="task-form" autocomplete="off">
+      <label class="sr-only" for="task-input">Nový úkol</label>
+      <input
+        id="task-input"
+        class="task-input"
+        type="text"
+        placeholder="Přidat úkol..."
+        enterkeyhint="done"
+        maxlength="200"
+      >
+      <button type="submit" class="add-btn" aria-label="Přidat úkol">
+        <span aria-hidden="true">+</span>
+      </button>
+    </form>
+
+    <ul id="task-list" class="task-list" aria-live="polite"></ul>
+
+    <p id="empty-state" class="empty-state">
+      Čistý stůl. Přidej první úkol nahoře.
+    </p>
+
+    <footer id="task-footer" class="task-footer" hidden>
+      <span id="task-progress" class="task-progress"></span>
+      <button type="button" id="clear-done-btn" class="clear-done-btn" hidden>
+        Smazat hotové
+      </button>
+    </footer>
+  </main>
+
+  <dialog id="share-dialog" class="modal" aria-labelledby="share-dialog-title">
+    <div class="modal-card">
+      <h2 id="share-dialog-title" class="modal-title">Přenos na mobil</h2>
+      <p class="modal-desc">Naskenuj QR kód foťákem v telefonu nebo zkopíruj odkaz.</p>
+      <div id="qr-container" class="qr-container"></div>
+      <p id="qr-fallback" class="qr-fallback" hidden>
+        Seznam je příliš dlouhý pro QR kód. Použij tlačítko Zkopírovat odkaz níže.
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="copy-link-btn" class="modal-btn modal-btn-primary">
+          Zkopírovat odkaz
+        </button>
+        <button type="button" id="close-share-btn" class="modal-btn">
+          Zavřít
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="import-dialog" class="modal" aria-labelledby="import-dialog-title">
+    <div class="modal-card">
+      <h2 id="import-dialog-title" class="modal-title">Načíst sdílený seznam?</h2>
+      <p id="import-dialog-desc" class="modal-desc"></p>
+      <div class="modal-actions modal-actions-stack">
+        <button type="button" id="import-replace-btn" class="modal-btn modal-btn-primary">
+          Nahradit stávající seznam
+        </button>
+        <button type="button" id="import-append-btn" class="modal-btn">
+          Přidat na konec seznamu
+        </button>
+        <button type="button" id="import-cancel-btn" class="modal-btn modal-btn-ghost">
+          Zrušit
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="./qr.js" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>
