@@ -261,18 +261,27 @@ input {
   flex-shrink: 0;
   width: 58px;
   min-height: 58px;
+  padding: 0;
   border: none;
   border-radius: var(--radius);
   background-color: var(--primary);
   color: var(--primary-text);
-  font-size: 2rem;
-  font-weight: 500;
-  line-height: 1;
   cursor: pointer;
   display: grid;
   place-items: center;
   box-shadow: var(--shadow);
   transition: transform 0.1s ease, opacity 0.15s ease;
+}
+
+.add-btn svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .add-btn:hover {
