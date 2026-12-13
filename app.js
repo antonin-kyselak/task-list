@@ -42,10 +42,21 @@
   let settings = loadSettings();
   let editingId = null;
   let draggedId = null;
+  let openSwipeId = null;
+  let openSwipeSide = null; // 'left' | 'right'
+  let suppressClickUntil = 0;
+  let touchState = null;
   let wakeLockSentinel = null;
   let wakeLockDesired = false;
   let pendingImportTasks = null;
   let currentShareUrl = '';
+
+  const LONG_PRESS_MS = 380;
+  const MOVE_CANCEL_PX = 10;
+  const SWIPE_ACTIVATE_PX = 14;
+  const SWIPE_OPEN_WIDTH = 96;
+  const SWIPE_SNAP_THRESHOLD = 46;
+  const EDGE_GUARD_PX = 20;
 
   function createId() {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -240,7 +251,12 @@
   }
 
   function toggleTask(id) {
+    if (Date.now() < suppressClickUntil) return;
     if (editingId === id) return;
+    if (openSwipeId) {
+      closeSwipe();
+      return;
+    }
     const task = tasks.find((item) => item.id === id);
     if (!task) return;
     task.done = !task.done;
@@ -249,6 +265,7 @@
   }
 
   function deleteTask(id) {
+    closeSwipe();
     tasks = tasks.filter((item) => item.id !== id);
     if (editingId === id) editingId = null;
     saveTasks();
@@ -276,12 +293,14 @@
   }
 
   function startEditing(id) {
+    closeSwipe();
     editingId = id;
     render();
     const editInput = listEl.querySelector('.task-edit-input');
     if (editInput) {
       editInput.focus();
       editInput.setSelectionRange(editInput.value.length, editInput.value.length);
+      editInput.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   }
 
@@ -438,7 +457,36 @@
     return btn;
   }
 
+  function createSwipeAction({ side, icon, label, onClick }) {
+    const wrap = document.createElement('div');
+    wrap.className = `task-swipe-action task-swipe-action-${side}`;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'task-swipe-btn';
+    btn.setAttribute('aria-label', label);
+
+    const iconSpan = document.createElement('span');
+    iconSpan.className = 'task-swipe-btn-icon';
+    iconSpan.setAttribute('aria-hidden', 'true');
+    iconSpan.textContent = icon;
+
+    const labelSpan = document.createElement('span');
+    labelSpan.textContent = label;
+
+    btn.append(iconSpan, labelSpan);
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      onClick();
+    });
+
+    wrap.appendChild(btn);
+    return wrap;
+  }
+
   function render() {
+    openSwipeId = null;
+    openSwipeSide = null;
     listEl.textContent = '';
 
     const nextIndex = tasks.findIndex((t) => !t.done);
@@ -458,6 +506,25 @@
         .join(' ');
       li.dataset.id = task.id;
 
+      if (!isEditing) {
+        const swipeEdit = createSwipeAction({
+          side: 'edit',
+          icon: '✎',
+          label: 'Upravit',
+          onClick: () => startEditing(task.id),
+        });
+        const swipeDelete = createSwipeAction({
+          side: 'delete',
+          icon: '×',
+          label: 'Smazat',
+          onClick: () => deleteTask(task.id),
+        });
+        li.append(swipeEdit, swipeDelete);
+      }
+
+      const card = document.createElement('div');
+      card.className = 'task-card';
+
       if (isEditing) {
         const editWrap = document.createElement('div');
         editWrap.className = 'task-edit-wrap';
@@ -467,6 +534,7 @@
         editInput.className = 'task-edit-input';
         editInput.value = task.text;
         editInput.maxLength = 200;
+        editInput.setAttribute('enterkeyhint', 'done');
         editInput.setAttribute('aria-label', 'Upravit text úkolu');
 
         editInput.addEventListener('keydown', (e) => {
@@ -482,8 +550,30 @@
           commitEdit(task.id, editInput.value);
         });
 
-        editWrap.appendChild(editInput);
-        li.appendChild(editWrap);
+        const confirmBtn = document.createElement('button');
+        confirmBtn.type = 'button';
+        confirmBtn.className = 'task-edit-btn task-edit-confirm';
+        confirmBtn.setAttribute('aria-label', 'Uložit změny');
+        confirmBtn.textContent = '✓';
+        confirmBtn.addEventListener('pointerdown', (e) => e.preventDefault());
+        confirmBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          commitEdit(task.id, editInput.value);
+        });
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'task-edit-btn task-edit-cancel';
+        cancelBtn.setAttribute('aria-label', 'Zrušit úpravu');
+        cancelBtn.textContent = '×';
+        cancelBtn.addEventListener('pointerdown', (e) => e.preventDefault());
+        cancelBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          cancelEdit();
+        });
+
+        editWrap.append(editInput, confirmBtn, cancelBtn);
+        card.appendChild(editWrap);
       } else {
         const toggleBtn = document.createElement('button');
         toggleBtn.type = 'button';
@@ -500,7 +590,7 @@
         textSpan.textContent = task.text;
 
         toggleBtn.append(checkSpan, textSpan);
-        li.appendChild(toggleBtn);
+        card.appendChild(toggleBtn);
       }
 
       // Desktop hover-only action buttons
@@ -581,7 +671,8 @@
       });
 
       actions.append(dragHandle, upBtn, downBtn, editBtn, deleteBtn);
-      li.appendChild(actions);
+      card.appendChild(actions);
+      li.appendChild(card);
       fragment.appendChild(li);
     });
 
@@ -595,6 +686,282 @@
     clearDoneBtn.hidden = doneCount === 0;
     shareBtn.disabled = total === 0;
     progressEl.textContent = `${doneCount} / ${total} hotovo`;
+  }
+
+  // Mobile touch gestures: swipe left/right + long-press drag reorder
+  function vibrate(pattern) {
+    if (navigator.vibrate) {
+      try {
+        navigator.vibrate(pattern);
+      } catch {
+        // Ignore vibration errors
+      }
+    }
+  }
+
+  function closeSwipe(exceptId = null) {
+    if (!openSwipeId || openSwipeId === exceptId) return;
+    const prevId = openSwipeId;
+    const prevEl = listEl.querySelector(`.task-item[data-id="${CSS.escape(prevId)}"]`);
+    openSwipeId = null;
+    openSwipeSide = null;
+    if (!prevEl) return;
+
+    const card = prevEl.querySelector('.task-card');
+    prevEl.classList.remove('is-swiping');
+    if (card) card.style.transform = '';
+
+    window.setTimeout(() => {
+      if (openSwipeId !== prevId) {
+        prevEl.classList.remove(
+          'is-swiped-left',
+          'is-swiped-right',
+          'is-swiping-left',
+          'is-swiping-right'
+        );
+      }
+    }, 220);
+  }
+
+  function openSwipe(li, id, side) {
+    closeSwipe(id);
+    openSwipeId = id;
+    openSwipeSide = side;
+    const card = li.querySelector('.task-card');
+    li.classList.remove('is-swiping', 'is-swiped-left', 'is-swiped-right', 'is-swiping-left', 'is-swiping-right');
+    li.classList.add(side === 'right' ? 'is-swiped-right' : 'is-swiped-left');
+    if (card) {
+      card.style.transform = `translateX(${side === 'right' ? SWIPE_OPEN_WIDTH : -SWIPE_OPEN_WIDTH}px)`;
+    }
+  }
+
+  function applyRubberBand(value, limit) {
+    if (value > limit) return limit + (value - limit) * 0.25;
+    if (value < -limit) return -limit + (value + limit) * 0.25;
+    return value;
+  }
+
+  function initTouchGestures() {
+    document.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!openSwipeId) return;
+        const targetItem = e.target.closest('.task-item');
+        if (!targetItem || targetItem.dataset.id !== openSwipeId) {
+          closeSwipe();
+          if (targetItem) {
+            suppressClickUntil = Date.now() + 400;
+          }
+        }
+      },
+      { passive: true }
+    );
+
+    listEl.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('.task-edit-input')) return;
+      if (touchState || window.matchMedia('(pointer: coarse)').matches) {
+        e.preventDefault();
+      }
+    });
+
+    listEl.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length !== 1) return;
+        if (e.target.closest('.task-swipe-btn') || e.target.closest('.task-edit-wrap')) {
+          return;
+        }
+        const li = e.target.closest('.task-item');
+        if (!li || li.classList.contains('is-editing')) return;
+
+        const id = li.dataset.id;
+        const card = li.querySelector('.task-card');
+        if (!id || !card) return;
+
+        const touch = e.touches[0];
+        const isAlreadyOpen = openSwipeId === id;
+        const initialOffset = isAlreadyOpen
+          ? openSwipeSide === 'right'
+            ? SWIPE_OPEN_WIDTH
+            : -SWIPE_OPEN_WIDTH
+          : 0;
+
+        const nearEdge =
+          !isAlreadyOpen &&
+          (touch.clientX < EDGE_GUARD_PX || touch.clientX > window.innerWidth - EDGE_GUARD_PX);
+
+        const state = {
+          id,
+          li,
+          card,
+          startX: touch.clientX,
+          startY: touch.clientY,
+          initialOffset,
+          currentOffset: initialOffset,
+          allowSwipe: !nearEdge,
+          mode: 'pending',
+          movedOrder: false,
+          longPressTimer: null,
+        };
+
+        if (!isAlreadyOpen && tasks.length > 1) {
+          state.longPressTimer = window.setTimeout(() => {
+            if (!touchState || touchState !== state || state.mode !== 'pending') return;
+            state.mode = 'drag';
+            closeSwipe();
+            vibrate(25);
+            state.li.classList.add('is-touch-dragging');
+            document.body.classList.add('is-reordering');
+          }, LONG_PRESS_MS);
+        }
+
+        touchState = state;
+      },
+      { passive: true }
+    );
+
+    window.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!touchState || e.touches.length !== 1) return;
+        const state = touchState;
+        const touch = e.touches[0];
+        const dx = touch.clientX - state.startX;
+        const dy = touch.clientY - state.startY;
+
+        if (state.mode === 'pending') {
+          if (Math.abs(dx) > MOVE_CANCEL_PX || Math.abs(dy) > MOVE_CANCEL_PX) {
+            window.clearTimeout(state.longPressTimer);
+            state.longPressTimer = null;
+
+            if (state.allowSwipe && Math.abs(dx) > SWIPE_ACTIVATE_PX && Math.abs(dx) > Math.abs(dy) * 1.15) {
+              state.mode = 'swipe';
+              closeSwipe(state.id);
+              state.li.classList.add('is-swiping');
+            } else if (Math.abs(dy) > Math.abs(dx)) {
+              state.mode = 'scroll';
+              return;
+            }
+          } else {
+            return;
+          }
+        }
+
+        if (state.mode === 'swipe') {
+          e.preventDefault();
+          const raw = state.initialOffset + dx;
+          const clamped = applyRubberBand(raw, SWIPE_OPEN_WIDTH);
+          state.currentOffset = clamped;
+          state.card.style.transform = `translateX(${clamped}px)`;
+          state.li.classList.toggle('is-swiping-right', clamped > 2);
+          state.li.classList.toggle('is-swiping-left', clamped < -2);
+          return;
+        }
+
+        if (state.mode === 'drag') {
+          e.preventDefault();
+
+          // Edge auto-scroll
+          const edgeZone = 72;
+          if (touch.clientY < edgeZone) {
+            const beforeScroll = window.scrollY;
+            window.scrollBy(0, -10);
+            state.startY += window.scrollY - beforeScroll;
+          } else if (touch.clientY > window.innerHeight - edgeZone) {
+            const beforeScroll = window.scrollY;
+            window.scrollBy(0, 10);
+            state.startY += window.scrollY - beforeScroll;
+          }
+
+          let dragDeltaY = touch.clientY - state.startY;
+          state.li.style.transform = `translateY(${dragDeltaY}px) scale(1.02)`;
+
+          const draggedRect = state.li.getBoundingClientRect();
+          const draggedMid = draggedRect.top + draggedRect.height / 2;
+
+          const prev = state.li.previousElementSibling;
+          if (prev) {
+            const prevRect = prev.getBoundingClientRect();
+            if (draggedMid < prevRect.top + prevRect.height / 2) {
+              const beforeTop = state.li.offsetTop;
+              listEl.insertBefore(state.li, prev);
+              const afterTop = state.li.offsetTop;
+              state.startY += afterTop - beforeTop;
+
+              const idx = tasks.findIndex((t) => t.id === state.id);
+              if (idx > 0) {
+                const [item] = tasks.splice(idx, 1);
+                tasks.splice(idx - 1, 0, item);
+                state.movedOrder = true;
+                vibrate(10);
+              }
+              dragDeltaY = touch.clientY - state.startY;
+              state.li.style.transform = `translateY(${dragDeltaY}px) scale(1.02)`;
+            }
+          }
+
+          const next = state.li.nextElementSibling;
+          if (next) {
+            const nextRect = next.getBoundingClientRect();
+            if (draggedMid > nextRect.top + nextRect.height / 2) {
+              const beforeTop = state.li.offsetTop;
+              listEl.insertBefore(next, state.li);
+              const afterTop = state.li.offsetTop;
+              state.startY += afterTop - beforeTop;
+
+              const idx = tasks.findIndex((t) => t.id === state.id);
+              if (idx !== -1 && idx < tasks.length - 1) {
+                const [item] = tasks.splice(idx, 1);
+                tasks.splice(idx + 1, 0, item);
+                state.movedOrder = true;
+                vibrate(10);
+              }
+              dragDeltaY = touch.clientY - state.startY;
+              state.li.style.transform = `translateY(${dragDeltaY}px) scale(1.02)`;
+            }
+          }
+        }
+      },
+      { passive: false }
+    );
+
+    function finishTouch() {
+      if (!touchState) return;
+      const state = touchState;
+      touchState = null;
+
+      if (state.longPressTimer) {
+        window.clearTimeout(state.longPressTimer);
+        state.longPressTimer = null;
+      }
+
+      if (state.mode === 'swipe') {
+        suppressClickUntil = Date.now() + 400;
+        if (state.currentOffset >= SWIPE_SNAP_THRESHOLD) {
+          openSwipe(state.li, state.id, 'right');
+        } else if (state.currentOffset <= -SWIPE_SNAP_THRESHOLD) {
+          openSwipe(state.li, state.id, 'left');
+        } else {
+          openSwipeId = state.id;
+          closeSwipe();
+        }
+        return;
+      }
+
+      if (state.mode === 'drag') {
+        suppressClickUntil = Date.now() + 400;
+        state.li.classList.remove('is-touch-dragging');
+        state.li.style.transform = '';
+        document.body.classList.remove('is-reordering');
+        if (state.movedOrder) {
+          saveTasks();
+          render();
+        }
+      }
+    }
+
+    window.addEventListener('touchend', finishTouch, { passive: true });
+    window.addEventListener('touchcancel', finishTouch, { passive: true });
   }
 
   // Event wiring
@@ -669,6 +1036,7 @@
 
   applySettings();
   initWakeLockUi();
+  initTouchGestures();
   render();
   parseSharedHash();
   window.addEventListener('hashchange', parseSharedHash);

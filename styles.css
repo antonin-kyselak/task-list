@@ -305,13 +305,15 @@ input {
 
 .task-item {
   position: relative;
-  display: flex;
-  align-items: stretch;
+  display: block;
   background-color: var(--surface);
   border: 2px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
@@ -319,14 +321,32 @@ input {
     box-shadow 0.15s ease;
 }
 
-.task-item:hover {
+.task-card {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  background-color: var(--surface);
+  transform: translateX(0);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.15s ease;
+}
+
+.task-item:hover .task-card {
   background-color: var(--surface-hover);
 }
 
 .task-item.is-next {
   background-color: var(--next-bg);
   border-color: var(--next-border);
-  box-shadow: inset 6px 0 0 var(--next-border), var(--shadow);
+  box-shadow: var(--shadow);
+}
+
+.task-item.is-next .task-card {
+  background-color: var(--next-bg);
+  box-shadow: inset 6px 0 0 var(--next-border);
 }
 
 .task-item.is-done {
@@ -341,6 +361,89 @@ input {
 
 .task-item.is-drag-over {
   border-color: var(--primary);
+}
+
+/* Mobile swipe actions behind card */
+.task-swipe-action {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 96px;
+  z-index: 1;
+  display: none;
+  align-items: stretch;
+}
+
+.task-swipe-action-edit {
+  left: 0;
+  background-color: #2563eb;
+}
+
+.task-swipe-action-delete {
+  right: 0;
+  background-color: var(--danger);
+}
+
+.task-item.is-swiping-right .task-swipe-action-edit,
+.task-item.is-swiped-right .task-swipe-action-edit {
+  display: flex;
+}
+
+.task-item.is-swiping-left .task-swipe-action-delete,
+.task-item.is-swiped-left .task-swipe-action-delete {
+  display: flex;
+}
+
+.task-item.is-swiping .task-card {
+  transition: none;
+}
+
+.task-swipe-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px;
+}
+
+.task-swipe-btn-icon {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.task-item.is-done .task-swipe-btn {
+  flex-direction: row;
+  gap: 5px;
+  font-size: 0.82rem;
+}
+
+.task-item.is-done .task-swipe-btn-icon {
+  font-size: 1rem;
+}
+
+/* Mobile long-press reorder state */
+body.is-reordering {
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: none;
+}
+
+.task-item.is-touch-dragging {
+  position: relative;
+  z-index: 20;
+  border-color: var(--accent);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.24);
+  opacity: 0.96;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .task-toggle {
@@ -438,17 +541,19 @@ input {
   color: var(--text-muted);
 }
 
-/* Inline editing (desktop) */
+/* Inline editing */
 .task-edit-wrap {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  padding: 10px 14px;
+  gap: 8px;
+  padding: 10px 12px;
 }
 
 .task-edit-input {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 48px;
   padding: 8px 12px;
   border: 2px solid var(--accent);
@@ -459,6 +564,37 @@ input {
   font-size: var(--task-font-size);
   font-weight: 600;
   outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.task-edit-btn {
+  flex-shrink: 0;
+  width: 44px;
+  height: 48px;
+  border: none;
+  border-radius: 4px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+
+.task-edit-confirm {
+  background-color: var(--accent);
+  color: #ffffff;
+}
+
+.task-edit-cancel {
+  background-color: var(--surface-hover);
+  color: var(--text-muted);
+}
+
+.task-edit-btn:active {
+  opacity: 0.85;
 }
 
 /* Hover-only desktop actions; hidden on touch & narrow screens */

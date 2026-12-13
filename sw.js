@@ -1,4 +1,4 @@
-const CACHE_NAME = 'task-list-cache-v6';
+const CACHE_NAME = 'task-list-cache-v7';
 const FONT_ORIGINS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 const ASSETS = [
   './',
